@@ -1,0 +1,2 @@
+date,ticker,kind,target_delta,event,contract,expiry,strike,delta,iv,bid,ask,mid,underlying,entry_date,env
+2026-12-04,SPY,baseline,0.3,entry,SPY261218C00741000,2026-12-18,741.0,0.2984,0.1525,4.34,4.49,4.415,728.57,2026-12-04,production
