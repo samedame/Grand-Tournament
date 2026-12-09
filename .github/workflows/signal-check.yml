@@ -28,6 +28,8 @@ jobs:
       - name: Signal check
         env:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          ALPACA_API_KEY_ID: ${{ secrets.ALPACA_API_KEY_ID }}
+          ALPACA_API_SECRET_KEY: ${{ secrets.ALPACA_API_SECRET_KEY }}
           TRADIER_TOKEN: ${{ secrets.TRADIER_TOKEN }}
           FORCE_BASELINE: ${{ inputs.force_baseline || '0' }}
           TRADIER_ENV: ${{ vars.TRADIER_ENV || 'production' }}

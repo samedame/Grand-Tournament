@@ -5,12 +5,22 @@ nearest 0.80 delta in the first Friday expiry >= 14 calendar days out. On roughl
 0.30-delta baseline for SPY so model-vs-real pricing can be compared without waiting for signals.
 Exit (confirm run, ~16:25 ET): re-quote every contract that has an entry row and no exit row, dated before today.
 
-Env: TRADIER_TOKEN (required, else this module does nothing), FORCE_BASELINE=1 (log a baseline today, for testing), TRADIER_ENV = production (default) | sandbox.
+Alpaca fallback (2026-12-09): with ALPACA_API_KEY_ID / ALPACA_API_SECRET_KEY set, requests go to Alpaca's free data (in
+Tradier's JSON shape, src/tradier_alpaca.py) when TRADIER_TOKEN is unset or Tradier fails. Those rows carry
+env="alpaca-indicative": Alpaca's free option quotes are derived from OPRA, NOT exchange quotes, so like sandbox rows
+they are NOT a valid model-vs-real fill measurement. Filter on env before any model-vs-real analysis.
+
+Env: TRADIER_TOKEN or the two Alpaca keys (else this module does nothing), FORCE_BASELINE=1 (log a baseline today, for testing), TRADIER_ENV = production (default) | sandbox.
 Sandbox data is delayed ~15 min: fine for plumbing tests, NOT a valid fill-quality measurement.
 Ledger: ledger/quotes.csv
 """
 import csv, hashlib, json, os, time, urllib.parse, urllib.request
 from datetime import date, datetime, timedelta
+
+import tradier_alpaca
+
+ALPACA_ENV = "alpaca-indicative"
+_SRC = ["production"]       # env label of the source that answered the latest request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LEDGER = os.path.join(ROOT, "ledger", "quotes.csv")
@@ -23,7 +33,7 @@ BASELINE_TICKER = "SPY"
 
 
 def enabled():
-    return bool(os.environ.get("TRADIER_TOKEN"))
+    return bool(os.environ.get("TRADIER_TOKEN")) or tradier_alpaca.available()
 
 
 def env_name():
@@ -31,6 +41,21 @@ def env_name():
 
 
 def http_get(path, params):
+    """Tradier when TRADIER_TOKEN is set (Alpaca if Tradier fails and Alpaca keys exist); Alpaca alone otherwise."""
+    if os.environ.get("TRADIER_TOKEN"):
+        try:
+            out = _tradier_get(path, params)
+            _SRC[0] = env_name()
+            return out
+        except Exception:
+            if not tradier_alpaca.available():
+                raise
+    out = tradier_alpaca.markets_get(path, dict(params))
+    _SRC[0] = ALPACA_ENV
+    return out
+
+
+def _tradier_get(path, params):
     base = "https://sandbox.tradier.com/v1" if env_name() == "sandbox" else "https://api.tradier.com/v1"
     url = f"{base}{path}?{urllib.parse.urlencode(params)}"
     req = urllib.request.Request(url, headers={"Authorization": f"Bearer {os.environ['TRADIER_TOKEN']}", "Accept": "application/json"})
@@ -77,7 +102,7 @@ def _row(d, ticker, kind, target, event, o, underlying, entry_date):
     return dict(date=d.isoformat(), ticker=ticker, kind=kind, target_delta=target, event=event, contract=o["symbol"],
                 expiry=o.get("expiration_date", ""), strike=o.get("strike", ""), delta=g.get("delta", ""),
                 iv=g.get("mid_iv", g.get("smv_vol", "")), bid=bid, ask=ask, mid=mid, underlying=underlying,
-                entry_date=entry_date, env=env_name())
+                entry_date=entry_date, env=_SRC[0])
 
 
 def underlying_price(ticker):
@@ -142,7 +167,8 @@ def append(new_rows):
 def run(mode, today, signal_tickers, no_signal_any):
     """Never raises: the quote log must not break the signal alert. Returns a one-line status string."""
     if not enabled():
-        return "quotes: TRADIER_TOKEN not set, skipped"
+        return "quotes: neither TRADIER_TOKEN nor the Alpaca keys are set, skipped"
+    _SRC[0] = env_name() if os.environ.get("TRADIER_TOKEN") else ALPACA_ENV
     try:
         rows = []
         if mode == "alert":
@@ -153,6 +179,6 @@ def run(mode, today, signal_tickers, no_signal_any):
         else:
             rows += log_exits(today, read_ledger())
         append(rows)
-        return f"quotes: logged {len(rows)} row(s) ({env_name()})"
+        return f"quotes: logged {len(rows)} row(s) ({_SRC[0]})"
     except Exception as e:
         return f"quotes: FAILED {type(e).__name__}: {e}"
