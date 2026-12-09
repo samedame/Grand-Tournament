@@ -57,7 +57,7 @@ The full scan writes about 260 MB to `results/blocks/` (git-ignored). `src/pull.
 
 ## Shadow test (real quotes)
 
-`.github/workflows/signal-check.yml` is dispatched by a Cloudflare Worker at 15:50 ET (alert) and 16:25 ET (confirm). With a `TRADIER_TOKEN` repo secret, `src/quotes.py` logs the real bid/ask/IV of the ~0.30 and ~0.80-delta calls on signal days (first Friday expiry >= 14 days out) and re-quotes them at the next close, into `ledger/quotes.csv`. About 1 in 10 no-signal days it also logs a SPY 0.30-delta baseline. Read-only: no order endpoints. `TRADIER_ENV=sandbox` (repo variable) gives delayed data, fine for plumbing tests only. Tests: `python src/test_quotes.py`.
+`.github/workflows/signal-check.yml` is dispatched by a Cloudflare Worker at 15:50 ET (alert) and 16:25 ET (confirm). With a `TRADIER_TOKEN` repo secret, `src/quotes.py` logs the real bid/ask/IV of the ~0.30 and ~0.80-delta calls on signal days (first Friday expiry >= 14 days out) and re-quotes them at the next close, into `ledger/quotes.csv`. About 1 in 10 no-signal days it also logs a SPY 0.30-delta baseline. Read-only: no order endpoints. `TRADIER_ENV=sandbox` (repo variable) gives delayed data, fine for plumbing tests only. Tests: `python src/test_quotes.py` and `python src/test_quotes_alpaca.py`. Since 2026-12-09, with the repo secrets `ALPACA_API_KEY_ID` / `ALPACA_API_SECRET_KEY` the log also runs from Alpaca's free data when `TRADIER_TOKEN` is unset or Tradier fails; those rows have `env = alpaca-indicative`. Alpaca's free quotes are derived from OPRA, not exchange quotes, so, like sandbox rows, they are not a valid model-vs-real measurement: filter on `env` first.
 
 ## Next step
 
